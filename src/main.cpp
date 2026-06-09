@@ -3,9 +3,10 @@
 
 int main(int argc, char** argv)
 {
-    if (argc < 6)
+    const bool cutoff = argc == 8;
+    if (argc != 6 && !cutoff)
     {
-        std::cerr << "Usage: " << argv[0] << " input.wav output.wav ir.wav decay_seconds pitch_ratio\n";
+        std::cerr << "Usage: " << argv[0] << " input.wav output.wav ir.wav decay_seconds pitch_ratio [cutoffMin] [cutoffMax]\n";
         return 1;
     }
 
@@ -14,6 +15,9 @@ int main(int argc, char** argv)
     const char* irInPath  = argv[3];
     const float decaySeconds = std::atof(argv[4]);
     const float ratio    = std::atof(argv[5]);
+
+    const float cutoffMin = cutoff ? std::atof(argv[6]) : 0;
+    const float cutoffMax = cutoff ? std::atof(argv[7]) : 0;
 
     int channels, sampleRate;
     sf_count_t totalFrames, totalSamples;
@@ -137,6 +141,10 @@ int main(int argc, char** argv)
 
         // Forward FFT
         cufftExecC2C(plan, d_data, d_data, CUFFT_FORWARD);
+
+        if(cutoff) {
+            launch_cutoff_kernel(d_data, n, sampleRate, cutoffMin, cutoffMax);
+        }
 
         launch_pitchshift_kernel(d_data, d_pitched, n, ratio);
 
