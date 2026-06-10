@@ -17,14 +17,22 @@ __global__ void cutoff_kernel(cufftComplex* data, int n, float sampleRate, float
 }
 
 // Kernel: multiply 2 FFT bins
-__global__ void convolve_kernel(cufftComplex* a, cufftComplex* b, cufftComplex* out, int n)
+__global__ void convolve_kernel(const __restrict__ float4* a, const __restrict__ float4* b, float4* out, int n)
 {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx >= n) return;
+    if (idx >= n / 2) return;
 
     // complex multiplication: (a+bi)(c+di) = (ac-bd) + (ad+bc)i
-    out[idx].x = a[idx].x * b[idx].x - a[idx].y * b[idx].y;
-    out[idx].y = a[idx].x * b[idx].y + a[idx].y * b[idx].x;
+
+    float4 c1 = a[idx];
+    float4 c2 = b[idx];
+
+    float x = c1.x * c2.x - c1.y * c2.y;
+    float y = c1.x * c2.y + c1.y * c2.x;
+    float z = c1.z * c2.z - c1.w * c2.w;
+    float w = c1.z * c2.w + c1.w * c2.z;
+    
+    out[idx] = make_float4(x,y,z,w);
 }
 
 // Kernel: shift bins to phase shift pitch
@@ -70,8 +78,8 @@ void launch_cutoff_kernel(cufftComplex* data, int n, float sampleRate, float cut
 
 void launch_convolve_kernel(cufftComplex* a, cufftComplex* b, cufftComplex* out, int n) {
     int threads = 256;
-    int blocks  = (n + threads - 1) / threads;
-    convolve_kernel<<<blocks,threads>>>(a,b,out,n);
+    int blocks  = ((n / 2) + threads - 1) / threads;
+    convolve_kernel<<<blocks,threads>>>((float4*)a,(float4*)b,(float4*)out,n);
 }
 
 void launch_pitchshift_kernel(cufftComplex* in, cufftComplex* out, int n, float ratio) {

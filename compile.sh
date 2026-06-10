@@ -1,1 +1,1 @@
-nvcc -g -G ./src/*.cu ./src/*.cpp -I./include/ -o hpf -lsndfile -lcufft -lsamplerate
+nvcc ./src/*.cu ./src/*.cpp -I./include/ -o hpf -lsndfile -lcufft -lsamplerate

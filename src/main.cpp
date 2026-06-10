@@ -1,5 +1,12 @@
 #include "kernel.cuh"
 #include "helpers.h"
+#include <nvtx3/nvtx3.hpp>
+
+// Optimizaions TODO
+/*
+Perhaps fuse kernel if we dont use them separately
+force float4 operation (pack or just pad)
+*/
 
 int main(int argc, char** argv)
 {
@@ -121,13 +128,16 @@ int main(int argc, char** argv)
     // for each channel
     for (int c = 0; c < channels; ++c)
     {
+        nvtxRangePush("Channel effects");
         std::fill(h_ir.begin(), h_ir.end(), cufftComplex{0.0f, 0.0f});
         int irCh = (c < irChannels) ? c : 0;
         for (int i = 0; i < irTotalFrames; ++i)
             h_ir[i].x = irChannelData[irCh][i];
 
         cudaMemcpy(d_ir, h_ir.data(), sizeof(cufftComplex) * n, cudaMemcpyHostToDevice);
+        nvtxRangePush("FFT IR");
         cufftExecC2C(plan, d_ir, d_ir, CUFFT_FORWARD);
+        nvtxRangePop();
 
         // Pack real samples into complex (imaginary = 0)
         std::vector<cufftComplex> h_data(n, {0.0f, 0.0f});
@@ -140,8 +150,11 @@ int main(int argc, char** argv)
         cudaMemcpy(d_data, h_data.data(), sizeof(cufftComplex) * n, cudaMemcpyHostToDevice);
 
         // Forward FFT
+        nvtxRangePush("FFT Channel");
         cufftExecC2C(plan, d_data, d_data, CUFFT_FORWARD);
+        nvtxRangePop();
 
+        nvtxRangePush("Effects");
         if(cutoff) {
             launch_cutoff_kernel(d_data, n, sampleRate, cutoffMin, cutoffMax);
         }
@@ -149,11 +162,14 @@ int main(int argc, char** argv)
         launch_pitchshift_kernel(d_data, d_pitched, n, ratio);
 
 	    launch_convolve_kernel(d_pitched, d_ir, d_data, n);
-	
+        nvtxRangePop();
+
         cudaDeviceSynchronize();
 
         // Inverse FFT
+        nvtxRangePush("IFFT");
         cufftExecC2C(plan, d_data, d_data, CUFFT_INVERSE);
+        nvtxRangePop();
 
         // Normalize
         launch_normalize_kernel(d_data, n);
@@ -164,6 +180,7 @@ int main(int argc, char** argv)
         // Re-interleave
         for (int i = 0; i < outputFrames; ++i)
             outputInterleaved[i * channels + c] = h_data[i].x;
+        nvtxRangePop();
     }
 
     // find peak
