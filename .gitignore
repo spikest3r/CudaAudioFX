@@ -2,6 +2,7 @@ output*.wav
 output.wav
 .vscode
 hpf
+audio_fx
 samples
 IR
 profile.ncu-rep

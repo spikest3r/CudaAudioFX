@@ -1,1 +1,1 @@
-nvcc ./src/*.cu ./src/*.cpp -I./include/ -o hpf -lsndfile -lcufft -lsamplerate
+nvcc ./src/*.cu ./src/*.cpp -I./include/ -o audio_fx -lsndfile -lcufft -lsamplerate
